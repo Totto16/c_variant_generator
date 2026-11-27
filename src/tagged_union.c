@@ -40,12 +40,6 @@ TVEC_IMPLEMENT_VEC_TYPE(TaggedMember)
 
 TVEC_IMPLEMENT_VEC_TYPE(StructMember)
 
-typedef struct {
-	CaseName* name;
-} CaseNameWrapper;
-
-TRTTI_DEFINE_TYPE_AS_SUPPORTED(CaseNameWrapper)
-
 // TODO: for every x_NULL macro we need a IS_INITIALIZED macro and only use that, not tstr_is_null
 // or something implementation defined
 
@@ -515,11 +509,10 @@ static JsonIterateResult json_value_iterator_process_tagged_unions(const JsonPat
 
 			} else if(tstr_eq_static_tstr(object_entry.entry.key, TSTR_STATIC_LIT("name"))) {
 
-				if(TRTTI_ANNOTATED_VALUE_IS(CaseNameWrapper, object_entry.entry.value)) {
+				if(TRTTI_ANNOTATED_VALUE_IS(tstr, object_entry.entry.value)) {
 
-					CaseNameWrapper* case_name_wrapper =
-					    TRTTI_ANNOTATED_VALUE_CAST(CaseNameWrapper, object_entry.entry.value);
-					if(case_name_wrapper == NULL) {
+					tstr* string = TRTTI_ANNOTATED_VALUE_CAST(tstr, object_entry.entry.value);
+					if(string == NULL) {
 						return new_json_iterate_result_error((JsonIterateError){
 						    .err = TSTR_LIT(
 						        "implementation error, returned NULL pointer but with content"),
@@ -527,21 +520,33 @@ static JsonIterateResult json_value_iterator_process_tagged_unions(const JsonPat
 						});
 					}
 
+					tstr str_value = *string;
+					TJSON_FREE(string);
+
+					tstr_static case_name_err = TSTR_STATIC_LIT("");
+
+					CaseName* case_name = case_name_from_PascalCase(&str_value, &case_name_err);
+
+					if(case_name == NULL) {
+						RETURN_JSON_ITERATE_ERROR_DYNAMIC_EXTENDED(
+						    NULL, tstr_free(&str_value), "Error: invalid CaseName: <no more info>",
+						    "Error: invalid CaseName: " TSTR_FMT " -> value: " TSTR_FMT,
+						    TSTR_STATIC_FMT_ARGS(case_name_err), TSTR_FMT_ARGS(str_value));
+					}
+
+					tstr_free(&str_value);
+
 					// TODO: proper initilization check
 
 					if(member->name.name != NULL) {
-
-						free_case_name(case_name_wrapper->name);
-						TJSON_FREE(case_name_wrapper);
+						free_case_name(case_name);
 						return new_json_iterate_result_error((JsonIterateError){
 						    .err = TSTR_LIT("implementation error, set type_name twice"),
 						    .path = NULL,
 						});
 					}
 
-					member->name = GET_TAGGED_NAME(MemberName, member, case_name_wrapper->name);
-
-					TJSON_FREE(case_name_wrapper);
+					member->name = GET_TAGGED_NAME(MemberName, member, case_name);
 
 					RTTIAnnotatedValue empty = TRTTI_ANNOTATED_VALUE_GET_EMPTY();
 
@@ -599,33 +604,20 @@ static JsonIterateResult json_value_iterator_process_tagged_unions(const JsonPat
 				    .path = NULL,
 				});
 			}
-			tstr_static case_name_err = TSTR_STATIC_LIT("");
 
-			CaseName* case_name = case_name_from_PascalCase(&str_value, &case_name_err);
+			tstr* str_wrapper = TJSON_NEW(tstr);
 
-			if(case_name == NULL) {
-				RETURN_JSON_ITERATE_ERROR_DYNAMIC_EXTENDED(
-				    NULL, tstr_free(&str_value), "Error: invalid CaseName: <no more info>",
-				    "Error: invalid CaseName: " TSTR_FMT " -> value: " TSTR_FMT,
-				    TSTR_STATIC_FMT_ARGS(case_name_err), TSTR_FMT_ARGS(str_value));
-			}
-
-			tstr_free(&str_value);
-
-			CaseNameWrapper* case_name_wrapper = TJSON_NEW(CaseNameWrapper);
-
-			if(case_name_wrapper == NULL) {
-				free_case_name(case_name);
+			if(str_wrapper == NULL) {
+				tstr_free(&str_value);
 				return new_json_iterate_result_error((JsonIterateError){
 				    .err = TSTR_LIT("OOM"),
 				    .path = NULL,
 				});
 			}
 
-			*case_name_wrapper = (CaseNameWrapper){ .name = case_name };
+			*str_wrapper = str_value;
 
-			RTTIAnnotatedValue result =
-			    TRTTI_ANNOTATED_VALUE_GET(CaseNameWrapper, case_name_wrapper);
+			RTTIAnnotatedValue result = TRTTI_ANNOTATED_VALUE_GET(tstr, str_wrapper);
 
 			return new_json_iterate_result_ok(result);
 		}
@@ -1399,6 +1391,132 @@ static JsonIterateResult json_value_iterator_process_tagged_unions(const JsonPat
 			// value of this is the actual result of the json_iterate function!
 
 			return new_json_iterate_result_ok(parent);
+		}
+
+		tstr_static tag_name = get_current_tag_name_for_json_iterate_value(value);
+
+		RETURN_JSON_ITERATE_ERROR_DYNAMIC(
+		    "Error: unhandled iterate value at '" TRTTI_CURRENT_VALUE "': <no more info>",
+		    "Error: unhandled iterate value at '" TRTTI_CURRENT_VALUE "': " TSTR_FMT,
+		    TSTR_STATIC_FMT_ARGS(tag_name));
+	}
+#undef TRTTI_CURRENT_VALUE
+
+	if(TRTTI_ANNOTATED_VALUE_IS(TaggedUnionEnum, parent)) {
+#define TRTTI_CURRENT_VALUE "TaggedUnionEnum"
+
+		TaggedUnionEnum* union_enum = TRTTI_ANNOTATED_VALUE_CAST(TaggedUnionEnum, parent);
+
+		IF_JSON_ITERATE_VALUE_IS_STRING_CONST(value) {
+
+			// TODO: no segment check
+
+			tstr str_value = json_string_get_as_str(string);
+
+			if(tstr_is_null(&str_value)) {
+				return new_json_iterate_result_error((JsonIterateError){
+				    .err = TSTR_LIT("error in getting tstr from json string"),
+				    .path = NULL,
+				});
+			}
+
+			tstr* str_wrapper = TJSON_NEW(tstr);
+
+			if(str_wrapper == NULL) {
+				tstr_free(&str_value);
+				return new_json_iterate_result_error((JsonIterateError){
+				    .err = TSTR_LIT("OOM"),
+				    .path = NULL,
+				});
+			}
+
+			*str_wrapper = str_value;
+
+			RTTIAnnotatedValue result = TRTTI_ANNOTATED_VALUE_GET(tstr, str_wrapper);
+
+			return new_json_iterate_result_ok(result);
+		}
+
+		IF_JSON_ITERATE_VALUE_IS_OBJECT_ENTRY_CONST(value) {
+
+			// TODO: segment check (parent keys, are in object_entry)
+
+			if(tstr_eq_static_tstr(object_entry.entry.key, TSTR_STATIC_LIT("name"))) {
+
+				if(TRTTI_ANNOTATED_VALUE_IS(tstr, object_entry.entry.value)) {
+
+					tstr* string = TRTTI_ANNOTATED_VALUE_CAST(tstr, object_entry.entry.value);
+					if(string == NULL) {
+						return new_json_iterate_result_error((JsonIterateError){
+						    .err = TSTR_LIT(
+						        "implementation error, returned NULL pointer but with content"),
+						    .path = NULL,
+						});
+					}
+
+					tstr str_value = *string;
+					TJSON_FREE(string);
+
+					tstr_static case_name_err = TSTR_STATIC_LIT("");
+
+					CaseName* case_name = case_name_from_PascalCase(&str_value, &case_name_err);
+
+					if(case_name == NULL) {
+						RETURN_JSON_ITERATE_ERROR_DYNAMIC_EXTENDED(
+						    NULL, tstr_free(&str_value), "Error: invalid CaseName: <no more info>",
+						    "Error: invalid CaseName: " TSTR_FMT " -> value: " TSTR_FMT,
+						    TSTR_STATIC_FMT_ARGS(case_name_err), TSTR_FMT_ARGS(str_value));
+					}
+
+					tstr_free(&str_value);
+
+					// TODO: duplicate check
+					union_enum->name = GET_TAGGED_NAME(EnumName, enum, case_name);
+
+					RTTIAnnotatedValue empty = TRTTI_ANNOTATED_VALUE_GET_EMPTY();
+
+					return new_json_iterate_result_ok(empty);
+				}
+
+				RETURN_JSON_ITERATE_ERROR_DYNAMIC("Error: invalid json value for type that "
+				                                  "expected: "
+				                                  "'tstr': <no more info>",
+				                                  "Error: invalid json value for type that "
+				                                  "expected: 'tstr': " TRTTI_FMT,
+				                                  TRTTI_FMT_ARGS(object_entry.entry.value));
+
+			} else if(tstr_eq_static_tstr(object_entry.entry.key, TSTR_STATIC_LIT("options"))) {
+
+				if(TRTTI_ANNOTATED_VALUE_IS(TaggedUnionOptions, object_entry.entry.value)) {
+
+					// note if we use allocated data and add here here, we could add the data
+					// here, but we use a struct slot algorithm, so nothing to do here, we could
+					// validate the finished entry if we like
+
+					RTTIAnnotatedValue empty = TRTTI_ANNOTATED_VALUE_GET_EMPTY();
+
+					return new_json_iterate_result_ok(empty);
+				}
+
+				RETURN_JSON_ITERATE_ERROR_DYNAMIC("Error: invalid json value for type that "
+				                                  "expected: "
+				                                  "'TaggedUnionOptions': <no more info>",
+				                                  "Error: invalid json value for type that "
+				                                  "expected: 'TaggedUnionOptions': " TRTTI_FMT,
+				                                  TRTTI_FMT_ARGS(object_entry.entry.value));
+
+			} else if(tstr_is_null(object_entry.entry.key)) {
+				return new_json_iterate_result_error((JsonIterateError){
+				    .err = TSTR_LIT("implementation error, the object entry key is <NULL> in "
+				                    "'" TRTTI_CURRENT_VALUE "'"),
+				    .path = NULL,
+				});
+			}
+
+			RETURN_JSON_ITERATE_ERROR_DYNAMIC(
+			    "Error: unhandled object key at '" TRTTI_CURRENT_VALUE "': <no more info>",
+			    "Error: unhandled object key at '" TRTTI_CURRENT_VALUE "': " TSTR_FMT,
+			    TSTR_FMT_ARGS(*object_entry.entry.key));
 		}
 
 		tstr_static tag_name = get_current_tag_name_for_json_iterate_value(value);
