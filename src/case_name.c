@@ -139,18 +139,18 @@ NODISCARD static bool is_utf8_string(const tstr* str) {
 	return false;
 }
 
-NODISCARD CaseName* case_name_from_PascalCase(const tstr* snake_case, tstr_static* const err) {
-	if(is_utf8_string(snake_case)) {
+NODISCARD CaseName* case_name_from_PascalCase(const tstr* PascalCase, tstr_static* const err) {
+	if(is_utf8_string(PascalCase)) {
 		*err = TSTR_STATIC_LIT("Unicode strings not yet supported");
 		return NULL;
 	}
 
 	TstrArray array = TVEC_EMPTY(tstr);
 
-	tstr_view current = { .data = tstr_cstr(snake_case), .len = 0 };
+	tstr_view current = { .data = tstr_cstr(PascalCase), .len = 0 };
 
-	for(size_t i = 0; i < tstr_len(snake_case); ++i) {
-		char ch = tstr_cstr(snake_case)[i];
+	for(size_t i = 0; i < tstr_len(PascalCase); ++i) {
+		char ch = tstr_cstr(PascalCase)[i];
 
 		if(current.len == 0) {
 			if(!isupper(ch)) {
@@ -186,12 +186,33 @@ NODISCARD CaseName* case_name_from_PascalCase(const tstr* snake_case, tstr_stati
 				}
 
 				current.data = current.data + current.len;
-				current.len = 0;
+				current.len = 1;
 
 			} else {
 				current.len += 1;
 			}
 		}
+	}
+
+	if(current.len <= 1) {
+		free_tstr_array(&array);
+		*err = TSTR_STATIC_LIT("string ends in uppercase char in pascal case part");
+		return NULL;
+	}
+
+	tstr allocated = tstr_from_view(current);
+
+	ASSERT(tstr_len(&allocated) > 1);
+
+	tstr_data(&allocated)[0] = tolower(tstr_data(&allocated)[0]);
+
+	TvecResult push_res = TVEC_PUSH(tstr, &array, allocated);
+
+	if(push_res != TvecResultOk) {
+		tstr_free(&allocated);
+		free_tstr_array(&array);
+		*err = TSTR_STATIC_LIT("array push OOM");
+		return NULL;
 	}
 
 	return case_name_from_sanitized_parts(&array);

@@ -12,7 +12,7 @@ typedef TVEC_TYPENAME(tstr) TstrArray;
 
 NODISCARD CaseName* case_name_from_parts(TstrArray* array, tstr_static* err);
 
-NODISCARD CaseName* case_name_from_PascalCase(const tstr* snake_case, tstr_static* err);
+NODISCARD CaseName* case_name_from_PascalCase(const tstr* PascalCase, tstr_static* err);
 
 NODISCARD CaseName* case_name_from_snake_case(const tstr* snake_case, tstr_static* err);
 
