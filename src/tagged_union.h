@@ -89,8 +89,6 @@ typedef enum C_23_NARROW_ENUM_TO(uint8_t) {
 	CEnumTypeU16,
 	CEnumTypeU32,
 	CEnumTypeU64,
-	CEnumTypeEndNormal,
-	//
 	CEnumTypeBestMatch = 0x10,
 } CEnumType;
 
