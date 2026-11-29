@@ -46,6 +46,8 @@ TVEC_IMPLEMENT_VEC_TYPE(StructMember)
 #define TAGGED_NAME_NULL(Name, name_member) \
 	((Name){ .name = NULL, .TAGE_NAME_IMPL(name_member) = {} })
 
+#define FREE_TAGGED_NAME(Name, name_member, value) free_case_name(((value)->name))
+
 #define C_ENUM_TYPE_IMPL_UNINITIALIZED_TYPE ((CEnumType)0x42)
 
 #define C_ENUM_TYPE_IS_INITIALIZED(type_arg) ((type_arg) != C_ENUM_TYPE_IMPL_UNINITIALIZED_TYPE)
@@ -1911,24 +1913,89 @@ NODISCARD tstr_static get_tagged_unions(const tstr* const input_file, TaggedUnio
 
 #undef FREE_AT_END
 
+static void free_tagged_type_simple(TaggedTypeSimple* tagged_type_simple) {
+	tstr_free(&(tagged_type_simple->name));
+}
+
+static void free_struct_member(StructMember* struct_member) {
+	tstr_free(&(struct_member->name));
+	tstr_free(&(struct_member->type_name));
+}
+
+static void free_c_anonymous_struct(CAnonymousStruct* c_anonymous_struct) {
+	for(size_t i = 0; i < TVEC_LENGTH(StructMember, c_anonymous_struct->members); ++i) {
+		StructMember* value = TVEC_GET_AT_MUT(StructMember, &(c_anonymous_struct->members), i);
+
+		free_struct_member(value);
+	}
+
+	TVEC_FREE(StructMember, &(c_anonymous_struct->members));
+}
+
+static void free_tagged_type_struct(TaggedTypeStruct* tagged_type_struct) {
+	UNUSED(tagged_type_struct->id);
+	free_c_anonymous_struct(&(tagged_type_struct->struct_value));
+}
+
 static void free_tagged_type(TaggedType* tagged_type) {
-	// TODO
-	UNUSED(tagged_type);
+	switch(tagged_type->type) {
+		case TaggedTypeTypeNull: {
+			break;
+		}
+		case TaggedTypeTypeSimple: {
+			free_tagged_type_simple(&(tagged_type->data.simple_type));
+			break;
+		}
+		case TaggedTypeTypeStruct: {
+			free_tagged_type_struct(&(tagged_type->data.struct_type));
+			break;
+		}
+		default: {
+			break;
+		}
+	}
 }
 
 static void free_tagged_member(TaggedMember* tagged_member) {
-	// TODO
-	UNUSED(tagged_member);
+	FREE_TAGGED_NAME(MemberName, member, &(tagged_member->name));
+	UNUSED(tagged_member->type);
 }
 
 static void free_tagged_member_array(TaggedMemberArray* tagged_member_array) {
-	// TODO
-	UNUSED(tagged_member_array);
+	for(size_t i = 0; i < TVEC_LENGTH(TaggedMember, *tagged_member_array); ++i) {
+		TaggedMember* value = TVEC_GET_AT_MUT(TaggedMember, tagged_member_array, i);
+
+		free_tagged_member(value);
+	}
+
+	TVEC_FREE(TaggedMember, tagged_member_array);
+}
+
+static void free_tagged_union_enum(TaggedUnionEnum* tagged_union_enum) {
+	FREE_TAGGED_NAME(EnumName, enum, &(tagged_union_enum->name));
+	UNUSED(tagged_union_enum->underlying_type);
+}
+
+static void free_tagged_union_requirements(TaggedUnionRequirements* requirements) {
+	UNUSED(requirements->order);
+}
+
+static void free_cpp_features(CppFeatures* cpp_features) {
+	UNUSED(cpp_features->tag_as_error_variant);
+}
+
+static void free_tagged_union_options(TaggedUnionOptions* tagged_union_options) {
+	FREE_TAGGED_NAME(RawStructName, raw_struct, &(tagged_union_options->raw_struct));
+	UNUSED(tagged_union_options->struct_order);
+	free_tagged_union_requirements(&(tagged_union_options->requirements));
+	free_cpp_features(&(tagged_union_options->cpp_features));
 }
 
 void free_tagged_union(TaggedUnion* tagged_union) {
-	// TODO
-	UNUSED(tagged_union);
+	FREE_TAGGED_NAME(UnionName, union, &(tagged_union->name));
+	free_tagged_member_array(&(tagged_union->member));
+	free_tagged_union_enum(&(tagged_union->enum_props));
+	free_tagged_union_options(&(tagged_union->options));
 }
 
 void free_tagged_union_array(TaggedUnionArray* array) {
