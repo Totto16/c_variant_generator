@@ -169,6 +169,103 @@ NODISCARD static CaseName* get_file_name_as_case_name(const tstr* file, tstr_sta
 	return case_name_from_snake_case(&name_tstr, err);
 }
 
+typedef struct {
+	tstr_static version;
+	tstr_static commit;
+} GitInfo;
+
+#define ABI_VERSION "1.0.1"
+
+// TODO: LibCInt shouldn't be used in tstr_builer.h
+typedef int LibCInt;
+
+const tstr_static g_clang_tidy_global_ignores[] = {
+	TSTR_STATIC_LIT("readability-identifier-naming"),
+	TSTR_STATIC_LIT("bugprone-reserved-identifier"),
+	TSTR_STATIC_LIT("cert-dcl37-c"),
+	TSTR_STATIC_LIT("cert-dcl51-cpp"),
+	TSTR_STATIC_LIT("bugprone-macro-parentheses"),
+};
+
+// TODO: assert that calculated size is the same as the manual size
+#define G_CLANG_TIDY_GLOBAL_IGNORES_COUNT 5
+
+NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
+                                             TaggedUnionArray* taggedUnions) {
+
+#define FREE_AT_END() \
+	do { \
+		tstr_free(&isoDate); \
+	} while(false)
+
+	tstr isoDate = TSTR_LIT("TODO");
+
+	GitInfo info = { .version = TSTR_STATIC_LIT("TODO"), .commit = TSTR_STATIC_LIT("TODO") };
+
+	STRING_BUILDER_APPENDF(string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
+	                       ,
+
+	                       "#pragma once\n"
+	                       "\n"
+	                       "/** Generated header\n"
+	                       "* with: c_variant_generator\n"
+	                       "* version: " TSTR_FMT "\n"
+	                       "* commit: " TSTR_FMT "\n"
+	                       "* date: " TSTR_FMT "\n"
+	                       "* repo: https://github.com/Totto16/c_variant_generator\n"
+	                       "* lang: C\n"
+	                       "* ABI: v" ABI_VERSION "\n"
+	                       "**/\n"
+	                       "\n",
+	                       TSTR_STATIC_FMT_ARGS(info.version), TSTR_STATIC_FMT_ARGS(info.commit),
+	                       TSTR_FMT_ARGS(isoDate));
+
+	tstr_free(&isoDate);
+
+#undef FREE_AT_END
+#define FREE_AT_END() \
+	do { \
+		tstr_free(&isoDate); \
+	} while(false)
+
+	{
+
+		string_builder_append_single(string_builder, "/* NOLINTBEGIN(");
+
+		for(size_t i = 0; i < G_CLANG_TIDY_GLOBAL_IGNORES_COUNT; ++i) {
+			if(i != 0) {
+				string_builder_append_single(string_builder, ",");
+			}
+
+			string_builder_append_tstr_static(string_builder, g_clang_tidy_global_ignores[i]);
+		}
+
+		string_builder_append_single(string_builder, "*/\n"
+		                                             "\n");
+	}
+
+	// TODO
+	(void)taggedUnions;
+
+	{
+
+		string_builder_append_single(string_builder, "/* NOLINTEND(");
+
+		for(size_t i = 0; i < G_CLANG_TIDY_GLOBAL_IGNORES_COUNT; ++i) {
+			if(i != 0) {
+				string_builder_append_single(string_builder, ",");
+			}
+
+			string_builder_append_tstr_static(string_builder, g_clang_tidy_global_ignores[i]);
+		}
+
+		string_builder_append_single(string_builder, "*/\n");
+	}
+
+	return tstr_null();
+}
+#undef FREE_AT_END
+
 NODISCARD ExitCode generate_variants(tstr_static input, tstr_static output) {
 
 	if(input.ptr == NULL || output.ptr == NULL) {
@@ -240,17 +337,9 @@ NODISCARD ExitCode generate_variants(tstr_static input, tstr_static output) {
 		return ExitCodeFailure;
 	}
 
-	StringBuilder* string_builder = string_builder_init();
-
-	if(string_builder == NULL) {
-		FREE_AT_END();
-		return ExitCodeFailure;
-	}
-
 #undef FREE_AT_END
 #define FREE_AT_END() \
 	do { \
-		free_string_builder(string_builder); \
 		tstr_free(&output_abs); \
 		tstr_free(&input_abs); \
 	} while(false)
@@ -273,7 +362,6 @@ NODISCARD ExitCode generate_variants(tstr_static input, tstr_static output) {
 #define FREE_AT_END() \
 	do { \
 		free_case_name(file_name); \
-		free_string_builder(string_builder); \
 		tstr_free(&output_abs); \
 		tstr_free(&input_abs); \
 	} while(false)
@@ -293,6 +381,13 @@ NODISCARD ExitCode generate_variants(tstr_static input, tstr_static output) {
 		return ExitCodeFailure;
 	}
 
+	StringBuilder* string_builder = string_builder_init();
+
+	if(string_builder == NULL) {
+		FREE_AT_END();
+		return ExitCodeFailure;
+	}
+
 #undef FREE_AT_END
 #define FREE_AT_END() \
 	do { \
@@ -303,7 +398,16 @@ NODISCARD ExitCode generate_variants(tstr_static input, tstr_static output) {
 		tstr_free(&input_abs); \
 	} while(false)
 
-	// TODO HERE
+	tstr err3 = generate_variants_impl(string_builder, &taggedUnions);
+
+	if(!tstr_is_null(&err3)) {
+		tcolored_cio_fprintf(stderr,
+		                     COLOR_RED "Error: implementation error: " COLOR_YELLOW TSTR_FMT
+		                               "\n" COLOR_RESET,
+		                     TSTR_FMT_ARGS(err3));
+		FREE_AT_END();
+		return ExitCodeFailure;
+	}
 
 	tstr value = string_builder_release_into_tstr(&string_builder);
 

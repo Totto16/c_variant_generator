@@ -1906,7 +1906,7 @@ NODISCARD tstr_static get_tagged_unions(const tstr* const input_file, TaggedUnio
 
 	free_json_value(&value);
 
-	return TSTR_STATIC_LIT("TODO");
+	return tstr_static_null();
 }
 
 #undef FREE_AT_END
