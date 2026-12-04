@@ -887,10 +887,15 @@ static JsonIterateResult json_value_iterator_process_tagged_unions(const JsonPat
 						});
 					}
 
+					tstr str_value = *string;
+					TJSON_FREE(string);
+
 					if(TAGGED_TYPE_IS_INITIALIZED(*tagged_type)) {
 						// we have already initialized this
 
 						tstr_static tag_name = tagged_type_type_as_string(tagged_type->type);
+
+						tstr_free(&str_value);
 
 						RETURN_JSON_ITERATE_ERROR_DYNAMIC(
 						    "Error: 'TaggedType' was encountered multiple times: <no more info>",
@@ -900,10 +905,8 @@ static JsonIterateResult json_value_iterator_process_tagged_unions(const JsonPat
 
 					*tagged_type = (TaggedType){ .type = TaggedTypeTypeSimple,
 						                         .data = { .simple_type = {
-						                                       .name = *string,
+						                                       .name = str_value,
 						                                   } } };
-
-					TJSON_FREE(string);
 
 					RTTIAnnotatedValue empty = TRTTI_ANNOTATED_VALUE_GET_EMPTY();
 
@@ -1198,18 +1201,19 @@ static JsonIterateResult json_value_iterator_process_tagged_unions(const JsonPat
 						});
 					}
 
+					tstr str_value = *string;
+					TJSON_FREE(string);
+
 					if(!tstr_is_null(&(member->type_name))) {
 
-						tstr_free(string);
-						TJSON_FREE(string);
+						tstr_free(&str_value);
 						return new_json_iterate_result_error((JsonIterateError){
 						    .err = TSTR_LIT("implementation error, set type_name twice"),
 						    .path = NULL,
 						});
 					}
 
-					member->type_name = *string;
-					TJSON_FREE(string);
+					member->type_name = str_value;
 
 					RTTIAnnotatedValue empty = TRTTI_ANNOTATED_VALUE_GET_EMPTY();
 
@@ -1234,18 +1238,19 @@ static JsonIterateResult json_value_iterator_process_tagged_unions(const JsonPat
 						});
 					}
 
+					tstr str_value = *string;
+					TJSON_FREE(string);
+
 					if(!tstr_is_null(&(member->name))) {
 
-						tstr_free(string);
-						TJSON_FREE(string);
+						tstr_free(&str_value);
 						return new_json_iterate_result_error((JsonIterateError){
 						    .err = TSTR_LIT("implementation error, set name twice"),
 						    .path = NULL,
 						});
 					}
 
-					member->name = *string;
-					TJSON_FREE(string);
+					member->name = str_value;
 
 					RTTIAnnotatedValue empty = TRTTI_ANNOTATED_VALUE_GET_EMPTY();
 
@@ -1488,28 +1493,27 @@ static JsonIterateResult json_value_iterator_process_tagged_unions(const JsonPat
 						});
 					}
 
-					tstr local_string = *string;
+					tstr str_value = *string;
 					TJSON_FREE(string);
 
 					// TODO: check for intialized
 
-					if(tstr_eq_static_tstr(&local_string, TSTR_STATIC_LIT("best_size"))) {
+					if(tstr_eq_static_tstr(&str_value, TSTR_STATIC_LIT("best_size"))) {
 
 						requirements->order = StructOrderRequirementBestSize;
-					} else if(tstr_eq_static_tstr(&local_string,
-					                              TSTR_STATIC_LIT("aligned_access"))) {
+					} else if(tstr_eq_static_tstr(&str_value, TSTR_STATIC_LIT("aligned_access"))) {
 
 						requirements->order = StructOrderRequirementAlignedAccess;
 
 					} else {
 						RETURN_JSON_ITERATE_ERROR_DYNAMIC_EXTENDED(
-						    NULL, tstr_free(&local_string),
+						    NULL, tstr_free(&str_value),
 						    "Error: invalid StructOrderRequirement: <no more info>",
 						    "Error: invalid StructOrderRequirement: " TSTR_FMT,
-						    TSTR_FMT_ARGS(local_string));
+						    TSTR_FMT_ARGS(str_value));
 					}
 
-					tstr_free(&local_string);
+					tstr_free(&str_value);
 
 					RTTIAnnotatedValue empty = TRTTI_ANNOTATED_VALUE_GET_EMPTY();
 
@@ -1958,7 +1962,7 @@ static void free_tagged_type(TaggedType* tagged_type) {
 
 static void free_tagged_member(TaggedMember* tagged_member) {
 	FREE_TAGGED_NAME(MemberName, member, &(tagged_member->name));
-	UNUSED(tagged_member->type);
+	free_tagged_type(&(tagged_member->type));
 }
 
 static void free_tagged_member_array(TaggedMemberArray* tagged_member_array) {
