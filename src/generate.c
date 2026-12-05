@@ -226,6 +226,13 @@ const tstr_static g_clang_tidy_global_ignores[] = {
 // TODO: assert that calculated size is the same as the manual size
 #define G_CLANG_TIDY_GLOBAL_IGNORES_COUNT 5
 
+#define NAME_FOR_COMPOUND_LITERAL_IGNORE_MACRO "__INTERNALS_IGNORE_C_COMPOUND_LITERALS_ERROR_IN_CPP"
+
+#define VARIANT_DECLARATION_MACRO_IMPL(middle) "__INTERNAL_VARIANT_DECLARATION_" middle "_IMPL_"
+
+#define VARIANT_DECLARATION_MACRO_END VARIANT_DECLARATION_MACRO_IMPL("END")
+#define VARIANT_DECLARATION_MACRO_START VARIANT_DECLARATION_MACRO_IMPL("START")
+
 NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
                                              TaggedUnionArray* taggedUnions) {
 
@@ -262,7 +269,6 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 #undef FREE_AT_END
 #define FREE_AT_END() \
 	do { \
-		tstr_free(&iso_date); \
 	} while(false)
 
 	{
@@ -280,6 +286,44 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 		string_builder_append_single(string_builder, "*/\n"
 		                                             "\n");
 	}
+
+	// NOTE: generate macros are not needed for the C version
+	//  ${await addGenerateMacros("variants")}
+	//  would be here
+
+	string_builder_append_single(
+	    string_builder,
+	    "#ifdef __cplusplus\n"
+	    "\n"
+	    "#if defined(__clang__)\n"
+	    "	#define " NAME_FOR_COMPOUND_LITERAL_IGNORE_MACRO
+	    "() _Pragma (\"GCC diagnostic ignored \\\"-Wc99-extensions\\\"\")\n"
+	    "#elif defined(__GNUC__)\n"
+	    "	/* I don't care, that this disables many errors, as this header should only be used "
+	    "from C, if it is used fom C++, the errors don't matter */\n"
+	    "	#define " NAME_FOR_COMPOUND_LITERAL_IGNORE_MACRO
+	    "() _Pragma (\"GCC diagnostic ignored \\\"-Wpedantic\\\"\")\n"
+	    "#else\n"
+	    "	#define " NAME_FOR_COMPOUND_LITERAL_IGNORE_MACRO "()\n"
+	    "#endif\n"
+	    "\n"
+	    "	#define " VARIANT_DECLARATION_MACRO_START
+	    "() _Pragma (\"GCC diagnostic push\") " NAME_FOR_COMPOUND_LITERAL_IGNORE_MACRO "()\n"
+	    "	#define " VARIANT_DECLARATION_MACRO_END "() _Pragma (\"GCC diagnostic pop\")\n"
+	    "#else\n"
+	    "	#define " VARIANT_DECLARATION_MACRO_START "()\n"
+	    "	#define " VARIANT_DECLARATION_MACRO_END "()\n"
+	    "#endif\n"
+	    "\n"
+	    "#include <tstr.h>\n"
+	    "\n"
+	    "#ifdef __cplusplus\n"
+	    "extern \"C\" {\n"
+	    "	" VARIANT_DECLARATION_MACRO_START "()\n"
+	    "#endif\n"
+	    "\n"
+	    // utils macros
+	);
 
 	// TODO
 	(void)taggedUnions;
