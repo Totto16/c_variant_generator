@@ -6,6 +6,7 @@
 
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <cwalk.h>
@@ -170,7 +171,46 @@ NODISCARD static CaseName* get_file_name_as_case_name(const tstr* file, tstr_sta
 	return case_name_from_snake_case(&name_tstr, err);
 }
 
+#define TIME_MAX_BUFFER 128
+
+static tstr get_now_as_iso_date(void) {
+	struct timespec ts;
+	int res = clock_gettime(CLOCK_REALTIME, &ts);
+
+	if(res != 0) {
+		return tstr_null();
+	}
+
+	struct tm tm;
+
+	struct tm* res_tm = gmtime_r(&ts.tv_sec, &tm);
+	if(res_tm == NULL) {
+		return tstr_null();
+	}
+
+	char buf[TIME_MAX_BUFFER];
+	size_t res2 = strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%S", &tm);
+	if(res2 == 0) {
+		return tstr_null();
+	}
+
+	tstr result = tstr_from("");
+
+	const size_t ms = ts.tv_nsec / 1000000;
+
+	TStrResult tstr_res = tstr_fmt(&result, "%.*s.%03ldZ", (int)res2, buf, ms);
+
+	if(tstr_res != TStrResultOk) {
+		tstr_free(&result);
+		return tstr_null();
+	}
+
+	return result;
+}
+
 #define ABI_VERSION "1.0.1"
+
+#define VERSION STRINGIFY(_C_VARIANT_GENERATOR_VERSION_STRING)
 
 // TODO: LibCInt shouldn't be used in tstr_builer.h
 typedef int LibCInt;
@@ -189,39 +229,40 @@ const tstr_static g_clang_tidy_global_ignores[] = {
 NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
                                              TaggedUnionArray* taggedUnions) {
 
+	tstr iso_date = get_now_as_iso_date();
+
+	if(tstr_is_null(&iso_date)) {
+		return tstr_null();
+	}
+
 #define FREE_AT_END() \
 	do { \
-		tstr_free(&isoDate); \
+		tstr_free(&iso_date); \
 	} while(false)
 
-	tstr isoDate = TSTR_LIT("TODO");
+	STRING_BUILDER_APPENDF(string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
+	                       ,
+	                       "#pragma once\n"
+	                       "\n"
+	                       "/** Generated header\n"
+	                       " * with: c_variant_generator\n"
+	                       " * version: " VERSION "\n"
+	                       " * commit: " GIT_COMMIT_HASH "\n"
+	                       " * date: " TSTR_FMT "\n"
+	                       " * repo: "
+	                       "https://github.com/Totto16/c_variant_generator\n"
+	                       " * lang: C\n"
+	                       " * ABI: v" ABI_VERSION "\n"
+	                       " **/\n"
+	                       "\n",
+	                       TSTR_FMT_ARGS(iso_date));
 
-	STRING_BUILDER_APPENDF(
-	    string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
-	    ,
-
-	    "#pragma once\n"
-	    "\n"
-	    "/** Generated header\n"
-	    "* with: c_variant_generator\n"
-	    "* version: " STRINGIFY(
-	        _C_VARIANT_GENERATOR_VERSION_STRING) "\n"
-	                                             "* commit: " GIT_COMMIT_HASH "\n"
-	                                             "* date: " TSTR_FMT "\n"
-	                                             "* repo: "
-	                                             "https://github.com/Totto16/c_variant_generator\n"
-	                                             "* lang: C\n"
-	                                             "* ABI: v" ABI_VERSION "\n"
-	                                             "**/\n"
-	                                             "\n",
-	    TSTR_FMT_ARGS(isoDate));
-
-	tstr_free(&isoDate);
+	tstr_free(&iso_date);
 
 #undef FREE_AT_END
 #define FREE_AT_END() \
 	do { \
-		tstr_free(&isoDate); \
+		tstr_free(&iso_date); \
 	} while(false)
 
 	{
