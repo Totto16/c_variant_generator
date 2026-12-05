@@ -15,10 +15,8 @@ project(
 )
 
 deps = []
-compile_flags = [
-    '-D_C_VARIANT_GENERATOR_PROGRAM_NAME=' + meson.project_name(),
-    '-D_C_VARIANT_GENERATOR_VERSION_STRING=' + meson.project_version(),
-]
+compile_flags = []
+
 
 
 deps += dependency(
@@ -74,7 +72,11 @@ deps += cc.find_library(
     required: false,
 )
 
-internal_c_args = []
+internal_c_args = [
+    '-D_C_VARIANT_GENERATOR_PROGRAM_NAME=' + meson.project_name(),
+    '-D_C_VARIANT_GENERATOR_VERSION_STRING=' + meson.project_version(),
+]
+
 
 internal_c_args += cc.get_supported_arguments(
     '-Wassign-enum',

@@ -1,14 +1,15 @@
-
 #include "./generate.h"
 #include "./case_name.h"
 #include "./tagged_union.h"
-#include <tcolored_cio/fprintf.h>
+
+#include "git_version.h"
 
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include <cwalk.h>
+#include <tcolored_cio/fprintf.h>
 #include <tstr_builder.h>
 
 NODISCARD static tstr_view cwk_wrapper_get_ext(const tstr* value) {
@@ -169,11 +170,6 @@ NODISCARD static CaseName* get_file_name_as_case_name(const tstr* file, tstr_sta
 	return case_name_from_snake_case(&name_tstr, err);
 }
 
-typedef struct {
-	tstr_static version;
-	tstr_static commit;
-} GitInfo;
-
 #define ABI_VERSION "1.0.1"
 
 // TODO: LibCInt shouldn't be used in tstr_builer.h
@@ -200,25 +196,25 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 
 	tstr isoDate = TSTR_LIT("TODO");
 
-	GitInfo info = { .version = TSTR_STATIC_LIT("TODO"), .commit = TSTR_STATIC_LIT("TODO") };
+	STRING_BUILDER_APPENDF(
+	    string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
+	    ,
 
-	STRING_BUILDER_APPENDF(string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
-	                       ,
-
-	                       "#pragma once\n"
-	                       "\n"
-	                       "/** Generated header\n"
-	                       "* with: c_variant_generator\n"
-	                       "* version: " TSTR_FMT "\n"
-	                       "* commit: " TSTR_FMT "\n"
-	                       "* date: " TSTR_FMT "\n"
-	                       "* repo: https://github.com/Totto16/c_variant_generator\n"
-	                       "* lang: C\n"
-	                       "* ABI: v" ABI_VERSION "\n"
-	                       "**/\n"
-	                       "\n",
-	                       TSTR_STATIC_FMT_ARGS(info.version), TSTR_STATIC_FMT_ARGS(info.commit),
-	                       TSTR_FMT_ARGS(isoDate));
+	    "#pragma once\n"
+	    "\n"
+	    "/** Generated header\n"
+	    "* with: c_variant_generator\n"
+	    "* version: " STRINGIFY(
+	        _C_VARIANT_GENERATOR_VERSION_STRING) "\n"
+	                                             "* commit: " GIT_COMMIT_HASH "\n"
+	                                             "* date: " TSTR_FMT "\n"
+	                                             "* repo: "
+	                                             "https://github.com/Totto16/c_variant_generator\n"
+	                                             "* lang: C\n"
+	                                             "* ABI: v" ABI_VERSION "\n"
+	                                             "**/\n"
+	                                             "\n",
+	    TSTR_FMT_ARGS(isoDate));
 
 	tstr_free(&isoDate);
 

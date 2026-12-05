@@ -19,7 +19,6 @@ if stdc_version_int >= 202000
     compile_flags += '-D_C_VARIANT_GENERATOR_COMPILE_WITH_NARROWED_ENUMS'
 endif
 
-
 git = find_program('git')
 
 vcs_dep = vcs_tag(
