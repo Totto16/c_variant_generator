@@ -223,8 +223,13 @@ const tstr_static g_clang_tidy_global_ignores[] = {
     TSTR_STATIC_LIT("bugprone-macro-parentheses"),
 };
 
+#define ARRAY_SIZE(array) (sizeof(array) / sizeof(*array))
+
 // TODO: assert that calculated size is the same as the manual size
 #define G_CLANG_TIDY_GLOBAL_IGNORES_COUNT 5
+
+STATIC_ASSERT(ARRAY_SIZE(g_clang_tidy_global_ignores) == G_CLANG_TIDY_GLOBAL_IGNORES_COUNT,
+              "update manual array size");
 
 #define NAME_FOR_COMPOUND_LITERAL_IGNORE_MACRO "__INTERNALS_IGNORE_C_COMPOUND_LITERALS_ERROR_IN_CPP"
 
@@ -443,6 +448,14 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 
 	// TODO
 	(void)taggedUnions;
+
+	string_builder_append_single(string_builder, "#ifdef __cplusplus\n"
+	                                             "	" VARIANT_DECLARATION_MACRO_END "()\n"
+	                                             "}\n"
+	                                             "#endif\n"
+	                                             "\n");
+
+	// TODO: cpp features
 
 	{
 
