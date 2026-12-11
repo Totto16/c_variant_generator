@@ -105,7 +105,7 @@ NODISCARD static bool write_file_helper(tstr_static file, const tstr* value) {
 		}
 	}
 
-	int file_descriptor = open(file.ptr, O_WRONLY | O_CREAT, S_IRWXU);
+	int file_descriptor = open(file.ptr, O_WRONLY | O_CREAT | O_TRUNC, S_IRWXU);
 
 	if(file_descriptor < 0) {
 		return false;
@@ -357,6 +357,52 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 	    TSTR_FMT_ARGS(*file_name_MACRO_NAME), TSTR_FMT_ARGS(*file_name_MACRO_NAME),
 	    TSTR_FMT_ARGS(*file_name_MACRO_NAME), TSTR_FMT_ARGS(*file_name_MACRO_NAME),
 	    TSTR_FMT_ARGS(*file_name_MACRO_NAME));
+
+	STRING_BUILDER_APPENDF(
+	    string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
+	    ,
+
+	    "#if (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202000) || __cplusplus\n"
+	    "	#define " TSTR_FMT "_NODISCARD [[nodiscard]]\n"
+	    "	#define " TSTR_FMT "_MAYBE_UNUSED [[maybe_unused]]\n"
+	    "#else\n"
+	    "	// see e.g. https://www.gnu.org/software/gnulib/manual/html_node/Attributes.html\n"
+	    "	#define " TSTR_FMT "_NODISCARD __attribute__((__warn_unused_result__))\n"
+	    "	#define " TSTR_FMT "_MAYBE_UNUSED __attribute__((__unused__))\n"
+	    "#endif\n"
+	    "\n"
+	    "#define " TSTR_FMT "_UNUSED(v) ((void)(v))\n"
+	    "\n",
+	    TSTR_FMT_ARGS(*file_name_MACRO_NAME), TSTR_FMT_ARGS(*file_name_MACRO_NAME),
+	    TSTR_FMT_ARGS(*file_name_MACRO_NAME), TSTR_FMT_ARGS(*file_name_MACRO_NAME),
+	    TSTR_FMT_ARGS(*file_name_MACRO_NAME));
+
+	STRING_BUILDER_APPENDF(
+	    string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
+	    ,
+
+	    // cool trick from here:
+	    // https://stackoverflow.com/questions/777261/avoiding-unused-variables-warnings-when-using-assert-in-a-release-build
+	    "#ifdef NDEBUG\n"
+	    "	#define " TSTR_FMT "_UNREACHABLE() \\\n"
+	    "		do { \\\n"
+	    "			fprintf(stderr, \"[%%s %%s:%%d]: UNREACHABLE\\\\n\", __func__, __FILE__, "
+	    "__LINE__); \\\n"
+	    "			exit(EXIT_FAILURE); \\\n"
+	    "		} while(false)\\n"
+	    "#else\n"
+	    "	#include <assert.h>\n"
+	    "\n"
+	    "	#define " TSTR_FMT "_UNREACHABLE() \\\n"
+	    "		do { \\\n"
+	    "			assert(false && \"UNREACHABLE\"); /* NOLINT(cert-dcl03-c,misc-static-assert) "
+	    "*/ \\\n"
+	    "		} while(false)\n"
+	    "#endif\n"
+	    "\n"
+	    "// end utils macros\n"
+	    "\n",
+	    TSTR_FMT_ARGS(*file_name_MACRO_NAME), TSTR_FMT_ARGS(*file_name_MACRO_NAME));
 
 	// TODO
 	(void)taggedUnions;
