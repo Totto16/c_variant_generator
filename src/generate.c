@@ -236,6 +236,12 @@ const tstr_static g_clang_tidy_global_ignores[] = {
 #define ENUM_NARROW_NAME_FOR(X) "_IMPL_" X "_C_23_NARROW_ENUM_TO`"
 #define ENUM_NARROW_NAME ENUM_NARROW_NAME_FOR(TSTR_FMT)
 
+#define GENERIC_STATE_ASSERT "VARIANT_STATE_ASSERT"
+
+#define STATE_STR_FN_PREFIX "_impl_get_state_string_for_variant_"
+
+#define C_CONST "const"
+
 NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
                                              const TaggedUnionArray* const taggedUnions,
                                              const CaseName* const file_name) {
@@ -380,9 +386,10 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 	STRING_BUILDER_APPENDF(
 	    string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
 	    ,
-
-	    // cool trick from here:
-	    // https://stackoverflow.com/questions/777261/avoiding-unused-variables-warnings-when-using-assert-in-a-release-build
+	    "// cool trick from here:\n"
+	    "// "
+	    "https://stackoverflow.com/questions/777261/"
+	    "avoiding-unused-variables-warnings-when-using-assert-in-a-release-build\n"
 	    "#ifdef NDEBUG\n"
 	    "	#define " TSTR_FMT "_UNREACHABLE() \\\n"
 	    "		do { \\\n"
@@ -401,8 +408,38 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 	    "#endif\n"
 	    "\n"
 	    "// end utils macros\n"
+	    "\n"
+	    "#ifndef VARIANT_CASE_END\n"
+	    "	#define VARIANT_CASE_END() \\\n"
+	    "		" TSTR_FMT "_UNREACHABLE_WITH_MESSAGE_SINGLE(\"macro trick with for loops for "
+	    "getting the value was implemented wrong\")\n"
+	    "#endif\n"
 	    "\n",
-	    TSTR_FMT_ARGS(*file_name_MACRO_NAME), TSTR_FMT_ARGS(*file_name_MACRO_NAME));
+	    TSTR_FMT_ARGS(*file_name_MACRO_NAME), TSTR_FMT_ARGS(*file_name_MACRO_NAME),
+	    TSTR_FMT_ARGS(*file_name_MACRO_NAME));
+
+	STRING_BUILDER_APPENDF(
+	    string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
+	    ,
+	    "#ifndef " GENERIC_STATE_ASSERT "\n"
+	    "	#define " GENERIC_STATE_ASSERT "(state, expected_state, variant_name, VariantName) \\\n"
+	    "		do { \\\n"
+	    "			if ((state) != (expected_state)) { \\\n"
+	    "				tstr_static " C_CONST " state_str = " STATE_STR_FN_PREFIX
+	    "##variant_name(state); \\\n"
+	    "				tstr_static " C_CONST " expected_state_str = " STATE_STR_FN_PREFIX
+	    "##variant_name(expected_state); \\\n"
+	    "				" TSTR_FMT
+	    "_UNREACHABLE_WITH_MESSAGE(\"Invalid variant access for variant '%%s': "
+	    "state was \" TSTR_FMT \\\n"
+	    "						\" but expected \" TSTR_FMT, VariantName, "
+	    "TSTR_STATIC_FMT_ARGS(state_str), \\\n"
+	    "					TSTR_STATIC_FMT_ARGS(expected_state_str)); \\\n"
+	    "			} \\\n"
+	    "		} while (false)\n"
+	    "#endif\n"
+	    "\n",
+	    TSTR_FMT_ARGS(*file_name_MACRO_NAME));
 
 	// TODO
 	(void)taggedUnions;
