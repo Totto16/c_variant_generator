@@ -23,7 +23,7 @@ NODISCARD static tstr_view cwk_wrapper_get_ext(const tstr* value) {
 		return TSTR_EMPTY_VIEW;
 	}
 
-	return (tstr_view){ .data = ext, .len = len };
+	return (tstr_view){.data = ext, .len = len};
 }
 
 NODISCARD static tstr cwk_wrapper_make_absolute(tstr_static path) {
@@ -50,7 +50,7 @@ NODISCARD static tstr cwk_wrapper_make_absolute(tstr_static path) {
 		return tstr_null();
 	}
 
-	return tstr_from_view((tstr_view){ .data = buffer, .len = path_size });
+	return tstr_from_view((tstr_view){.data = buffer, .len = path_size});
 }
 
 NODISCARD static int make_dir_recursive(char* dir) {
@@ -88,7 +88,7 @@ NODISCARD static bool write_file_helper(tstr_static file, const tstr* value) {
 
 	if(dirname_length != 0) {
 
-		tstr_view dirname = { .data = file.ptr, .len = dirname_length };
+		tstr_view dirname = {.data = file.ptr, .len = dirname_length};
 
 		if(dirname.len > file.len) {
 			return false;
@@ -158,13 +158,13 @@ NODISCARD static CaseName* get_file_name_as_case_name(const tstr* file, tstr_sta
 		return NULL;
 	}
 
-	const tstr_static basename = { .ptr = basename_ptr, .len = length };
+	const tstr_static basename = {.ptr = basename_ptr, .len = length};
 
 	const tstr basename_tstr = tstr_from_static_tstr(basename);
 
 	tstr_view ext = cwk_wrapper_get_ext(&basename_tstr);
 
-	const tstr_static name = { .ptr = basename_ptr, .len = length - ext.len };
+	const tstr_static name = {.ptr = basename_ptr, .len = length - ext.len};
 
 	const tstr name_tstr = tstr_from_static_tstr(name);
 
@@ -216,11 +216,11 @@ static tstr get_now_as_iso_date(void) {
 typedef int LibCInt;
 
 const tstr_static g_clang_tidy_global_ignores[] = {
-	TSTR_STATIC_LIT("readability-identifier-naming"),
-	TSTR_STATIC_LIT("bugprone-reserved-identifier"),
-	TSTR_STATIC_LIT("cert-dcl37-c"),
-	TSTR_STATIC_LIT("cert-dcl51-cpp"),
-	TSTR_STATIC_LIT("bugprone-macro-parentheses"),
+    TSTR_STATIC_LIT("readability-identifier-naming"),
+    TSTR_STATIC_LIT("bugprone-reserved-identifier"),
+    TSTR_STATIC_LIT("cert-dcl37-c"),
+    TSTR_STATIC_LIT("cert-dcl51-cpp"),
+    TSTR_STATIC_LIT("bugprone-macro-parentheses"),
 };
 
 // TODO: assert that calculated size is the same as the manual size
@@ -233,8 +233,12 @@ const tstr_static g_clang_tidy_global_ignores[] = {
 #define VARIANT_DECLARATION_MACRO_END VARIANT_DECLARATION_MACRO_IMPL("END")
 #define VARIANT_DECLARATION_MACRO_START VARIANT_DECLARATION_MACRO_IMPL("START")
 
+#define ENUM_NARROW_NAME_FOR(X) "_IMPL_" X "_C_23_NARROW_ENUM_TO`"
+#define ENUM_NARROW_NAME ENUM_NARROW_NAME_FOR(TSTR_FMT)
+
 NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
-                                             TaggedUnionArray* taggedUnions) {
+                                             const TaggedUnionArray* const taggedUnions,
+                                             const CaseName* const file_name) {
 
 	tstr iso_date = get_now_as_iso_date();
 
@@ -322,8 +326,37 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 	    "	" VARIANT_DECLARATION_MACRO_START "()\n"
 	    "#endif\n"
 	    "\n"
-	    // utils macros
-	);
+	    "// utils macros\n"
+	    "\n"
+	    "\n");
+
+	const tstr* file_name_MACRO_NAME = case_name_get_MACRO_NAME(file_name);
+
+	if(file_name_MACRO_NAME == NULL || tstr_is_null(file_name_MACRO_NAME)) {
+		FREE_AT_END();
+		return tstr_null();
+	}
+
+	STRING_BUILDER_APPENDF(
+	    string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
+	    ,
+	    "#if !defined(VARIANT_IMPL_" TSTR_FMT "_COMPILED_WITH_NARROWED_ENUMS)\n"
+	    "	#error \"define 'VARIANT_IMPL_" TSTR_FMT
+	    "_COMPILED_WITH_NARROWED_ENUMS' to make enums work in all cases\"\n"
+	    "#elif VARIANT_IMPL_" TSTR_FMT "_COMPILED_WITH_NARROWED_ENUMS == 1\n"
+	    "	#define " ENUM_NARROW_NAME "(x) : x\n"
+	    "#elif VARIANT_IMPL_" TSTR_FMT "_COMPILED_WITH_NARROWED_ENUMS == 0\n"
+	    "	#define " ENUM_NARROW_NAME "(x)\n"
+	    "#else\n"
+	    "	#error \"value of 'VARIANT_IMPL_" TSTR_FMT
+	    "_COMPILED_WITH_NARROWED_ENUMS' can only be 0 or 1 (like a "
+	    "boolean)\"\n"
+	    "#endif\n"
+	    "\n",
+	    TSTR_FMT_ARGS(*file_name_MACRO_NAME), TSTR_FMT_ARGS(*file_name_MACRO_NAME),
+	    TSTR_FMT_ARGS(*file_name_MACRO_NAME), TSTR_FMT_ARGS(*file_name_MACRO_NAME),
+	    TSTR_FMT_ARGS(*file_name_MACRO_NAME), TSTR_FMT_ARGS(*file_name_MACRO_NAME),
+	    TSTR_FMT_ARGS(*file_name_MACRO_NAME));
 
 	// TODO
 	(void)taggedUnions;
@@ -479,7 +512,7 @@ NODISCARD ExitCode generate_variants(tstr_static input, tstr_static output) {
 		tstr_free(&input_abs); \
 	} while(false)
 
-	tstr err3 = generate_variants_impl(string_builder, &taggedUnions);
+	tstr err3 = generate_variants_impl(string_builder, &taggedUnions, file_name);
 
 	if(!tstr_is_null(&err3)) {
 		tcolored_cio_fprintf(stderr,

@@ -19,9 +19,9 @@ NODISCARD static CaseName* get_case_name_impl(tstr PascalCase, tstr MACRO_NAME, 
 	}
 
 	*case_name = (CaseName){
-		.PascalCase = PascalCase,
-		.MACRO_NAME = MACRO_NAME,
-		.snake_case = snake_case,
+	    .PascalCase = PascalCase,
+	    .MACRO_NAME = MACRO_NAME,
+	    .snake_case = snake_case,
 	};
 
 	return case_name;
@@ -53,10 +53,18 @@ NODISCARD static CaseName* case_name_from_sanitized_parts(TstrArray* array) {
 		total_size += tstr_len(&value);
 	}
 
+#define FREE_AT_END() \
+	do { \
+		free_tstr_array(array); \
+		tstr_free(&PascalCase); \
+		tstr_free(&MACRO_NAME); \
+		tstr_free(&snake_case); \
+	} while(false)
+
 	TStrResult reserve_result = tstr_reserve(&PascalCase, total_size);
 
 	if(reserve_result != TStrResultOk) {
-		free_tstr_array(array);
+		FREE_AT_END();
 		return NULL;
 	}
 
@@ -65,48 +73,65 @@ NODISCARD static CaseName* case_name_from_sanitized_parts(TstrArray* array) {
 	reserve_result = tstr_reserve(&MACRO_NAME, size_2);
 
 	if(reserve_result != TStrResultOk) {
-		free_tstr_array(array);
+		FREE_AT_END();
 		return NULL;
 	}
 
 	reserve_result = tstr_reserve(&snake_case, size_2);
 
 	if(reserve_result != TStrResultOk) {
-		free_tstr_array(array);
+		FREE_AT_END();
 		return NULL;
 	}
-
-	size_t total_idx = 0;
-	size_t total_idx2 = 0;
 
 	for(size_t i = 0; i < array_size; ++i) {
 		const tstr value = TVEC_AT(tstr, *array, i);
 
 		for(size_t j = 0; j < tstr_len(&value); ++j) {
-			char ch = tstr_cstr(&value)[j];
+			const char ch = tstr_cstr(&value)[j];
 
-			char lch = tolower(ch);
-			char uch = toupper(ch);
+			const char lch = tolower(ch);
+			const char uch = toupper(ch);
 
-			tstr_data(&PascalCase)[total_idx] = j == 0 ? uch : lch;
+			TStrResult res = tstr_push_char(&PascalCase, j == 0 ? uch : lch);
+			if(res != TStrResultOk) {
+				FREE_AT_END();
+				return NULL;
+			}
 
-			tstr_data(&MACRO_NAME)[total_idx2] = uch;
-			tstr_data(&snake_case)[total_idx2] = lch;
+			res = tstr_push_char(&MACRO_NAME, uch);
+			if(res != TStrResultOk) {
+				FREE_AT_END();
+				return NULL;
+			}
 
-			++total_idx;
-			++total_idx2;
+			res = tstr_push_char(&snake_case, lch);
+			if(res != TStrResultOk) {
+				FREE_AT_END();
+				return NULL;
+			}
 		}
 
 		if(i + 1 < array_size) {
-			tstr_data(&MACRO_NAME)[total_idx2] = '_';
-			tstr_data(&snake_case)[total_idx2] = '_';
-			++total_idx2;
+			TStrResult res = tstr_push_char(&MACRO_NAME, '_');
+			if(res != TStrResultOk) {
+				FREE_AT_END();
+				return NULL;
+			}
+
+			res = tstr_push_char(&snake_case, '_');
+			if(res != TStrResultOk) {
+				FREE_AT_END();
+				return NULL;
+			}
 		}
 	}
 
 	free_tstr_array(array);
 	return get_case_name_impl(PascalCase, MACRO_NAME, snake_case);
 }
+
+#undef FREE_AT_END
 
 NODISCARD CaseName* case_name_from_parts(TstrArray* array, tstr_static* const err) {
 
@@ -147,7 +172,7 @@ NODISCARD CaseName* case_name_from_PascalCase(const tstr* PascalCase, tstr_stati
 
 	TstrArray array = TVEC_EMPTY(tstr);
 
-	tstr_view current = { .data = tstr_cstr(PascalCase), .len = 0 };
+	tstr_view current = {.data = tstr_cstr(PascalCase), .len = 0};
 
 	for(size_t i = 0; i < tstr_len(PascalCase); ++i) {
 		char ch = tstr_cstr(PascalCase)[i];
