@@ -1,0 +1,16 @@
+BasedOnStyle: LLVM
+
+AlignEscapedNewlines: DontAlign
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortFunctionsOnASingleLine: Inline
+PointerAlignment: Left
+SpaceBeforeParens: Never
+TabWidth: 4
+UseTab: ForIndentation
+IndentPPDirectives: BeforeHash
+AllowShortIfStatementsOnASingleLine: "Never"
+BreakBeforeBraces: Attach
+ColumnLimit: 100
+Cpp11BracedListStyle: true
+IndentCaseLabels: true
+IndentWidth: 4
