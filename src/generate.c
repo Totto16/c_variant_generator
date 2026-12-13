@@ -212,7 +212,7 @@ static tstr get_now_as_iso_date(void) {
 
 #define VERSION STRINGIFY(_C_VARIANT_GENERATOR_VERSION_STRING)
 
-// TODO: LibCInt shouldn't be used in tstr_builer.h
+// TODO: LibCInt shouldn't be used in tstr_builder.h
 typedef int LibCInt;
 
 const tstr_static g_clang_tidy_global_ignores[] = {
@@ -247,15 +247,81 @@ STATIC_ASSERT(ARRAY_SIZE(g_clang_tidy_global_ignores) == G_CLANG_TIDY_GLOBAL_IGN
 
 #define C_CONST "const"
 
+#define GET_STATE_ASSERT_NAME_FOR(X) "VARIANT_" X "_STATE_ASSERT"
+#define GET_STATE_ASSERT_NAME GET_STATE_ASSERT_NAME_FOR(TSTR_FMT)
+
+// NOTE: for correct stringification we would need to escape " with \", but we didn't even do that
+// in the original, as we only pass names without ", but we should assert that too
+#define TO_CSTR_FOR(X) "\"" X "\""
+#define TO_CSTR TO_CSTR_FOR(TSTR_FMT)
+#define FMT_AS_CSTR(x) TSTR_FMT_ARGS(x)
+
+#define ASSERT_CAN_BE_CSTR(str) ASSERT(!tstr_contains(str, "\""))
+
 NODISCARD static tstr get_union_for_c_header(const TaggedUnion* tagged_union,
                                              const CaseName* const file_name) {
 
+	if(TVEC_LENGTH(TaggedMember, tagged_union->member) < 2) {
+		//   assert(taggedUnion.member.length >= 2, "at least two member are required")
+		return tstr_null();
+	}
+
+	// assert(taggedUnion.enum.underlyingType !== null, "prefer having enums with underlying type")
+
+	tstr result = tstr_from("");
+
+#define FREE_AT_END() \
+	do { \
+		tstr_free(&result); \
+	} while(false)
+
+	const tstr* tagged_union_name_MACRO_NAME = case_name_get_MACRO_NAME(tagged_union->name.name);
+
+	if(tagged_union_name_MACRO_NAME == NULL || tstr_is_null(tagged_union_name_MACRO_NAME)) {
+		FREE_AT_END();
+		return tstr_null();
+	}
+
+	const tstr* tagged_union_name_snake_case = case_name_get_snake_case(tagged_union->name.name);
+
+	if(tagged_union_name_snake_case == NULL || tstr_is_null(tagged_union_name_snake_case)) {
+		FREE_AT_END();
+		return tstr_null();
+	}
+
+	const tstr* tagged_union_name_PascalCase = case_name_get_PascalCase(tagged_union->name.name);
+
+	if(tagged_union_name_PascalCase == NULL || tstr_is_null(tagged_union_name_PascalCase)) {
+		FREE_AT_END();
+		return tstr_null();
+	}
+
+	ASSERT_CAN_BE_CSTR(tagged_union_name_PascalCase);
+
+	TStrResult res = tstr_fmt(&result,
+	                          "#define " GET_STATE_ASSERT_NAME "(state, expected_state) "
+	                          "" GENERIC_STATE_ASSERT "(state, expected_state, " TSTR_FMT ", "
+	                          "" TO_CSTR "\\\n"
+	                          "	)\n"
+	                          "\n",
+	                          //
+	                          TSTR_FMT_ARGS(*tagged_union_name_MACRO_NAME),
+	                          TSTR_FMT_ARGS(*tagged_union_name_snake_case),
+	                          FMT_AS_CSTR(*tagged_union_name_PascalCase)
+
+	);
+	if(res != TStrResultOk) {
+		FREE_AT_END();
+		return tstr_null();
+	}
+
 	// TODO
-	UNUSED(tagged_union);
 	UNUSED(file_name);
 
-	return tstr_null();
+	return result;
 }
+
+#undef FREE_AT_END
 
 NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
                                              const TaggedUnionArray* const taggedUnions,
