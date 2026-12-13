@@ -398,10 +398,10 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 	    "#ifdef NDEBUG\n"
 	    "	#define " TSTR_FMT "_UNREACHABLE() \\\n"
 	    "		do { \\\n"
-	    "			fprintf(stderr, \"[%%s %%s:%%d]: UNREACHABLE\\\\n\", __func__, __FILE__, "
+	    "			fprintf(stderr, \"[%%s %%s:%%d]: UNREACHABLE\\n\", __func__, __FILE__, "
 	    "__LINE__); \\\n"
 	    "			exit(EXIT_FAILURE); \\\n"
-	    "		} while(false)\\n"
+	    "		} while(false)\\\n"
 	    "#else\n"
 	    "	#include <assert.h>\n"
 	    "\n"
@@ -445,6 +445,31 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 	    "#endif\n"
 	    "\n",
 	    TSTR_FMT_ARGS(*file_name_MACRO_NAME));
+
+	// global macros
+
+	STRING_BUILDER_APPENDF(string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
+	                       ,
+	                       "#define " TSTR_FMT "_UNREACHABLE_WITH_MESSAGE(msg, ...) do {\\\n"
+	                       "	fprintf(stderr,\\\n"
+	                       "		\"[%%s %%s:%%d]: UNREACHABLE: \" msg \"\\n\",\\\n"
+	                       "		__func__, __FILE__, __LINE__, __VA_ARGS__\\\n"
+	                       "	);\\\n"
+	                       "		" TSTR_FMT "_UNREACHABLE();\\\n"
+	                       "} while (false)\\\n"
+	                       "\n"
+	                       "\n",
+	                       TSTR_FMT_ARGS(*file_name_MACRO_NAME),
+	                       TSTR_FMT_ARGS(*file_name_MACRO_NAME));
+
+	STRING_BUILDER_APPENDF(string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
+	                       ,
+
+	                       "#define " TSTR_FMT "_UNREACHABLE_WITH_MESSAGE_SINGLE(msg) " TSTR_FMT
+	                       "_UNREACHABLE_WITH_MESSAGE(msg \"%%s\", \"\")"
+	                       "\n",
+	                       TSTR_FMT_ARGS(*file_name_MACRO_NAME),
+	                       TSTR_FMT_ARGS(*file_name_MACRO_NAME));
 
 	// TODO
 	(void)taggedUnions;
