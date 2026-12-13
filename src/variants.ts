@@ -885,6 +885,7 @@ function generateCaseMacros(member: TaggedMember, taggedUnion: TaggedUnion, unna
 }
 
 function toCStr(str: string): string {
+    assert(!str.includes("\""), "can't convert to CStr" )
     return `"${str}"`
 }
 
