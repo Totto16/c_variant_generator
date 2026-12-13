@@ -247,6 +247,16 @@ STATIC_ASSERT(ARRAY_SIZE(g_clang_tidy_global_ignores) == G_CLANG_TIDY_GLOBAL_IGN
 
 #define C_CONST "const"
 
+NODISCARD static tstr get_union_for_c_header(const TaggedUnion* tagged_union,
+                                             const CaseName* const file_name) {
+
+	// TODO
+	UNUSED(tagged_union);
+	UNUSED(file_name);
+
+	return tstr_null();
+}
+
 NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
                                              const TaggedUnionArray* const taggedUnions,
                                              const CaseName* const file_name) {
@@ -254,7 +264,7 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 	tstr iso_date = get_now_as_iso_date();
 
 	if(tstr_is_null(&iso_date)) {
-		return tstr_null();
+		return TSTR_LIT("Invalid ISO DATE");
 	}
 
 #define FREE_AT_END() \
@@ -345,7 +355,7 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 
 	if(file_name_MACRO_NAME == NULL || tstr_is_null(file_name_MACRO_NAME)) {
 		FREE_AT_END();
-		return tstr_null();
+		return TSTR_LIT("Invalid MACRO NAME for filename");
 	}
 
 	STRING_BUILDER_APPENDF(
@@ -372,7 +382,6 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 	STRING_BUILDER_APPENDF(
 	    string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
 	    ,
-
 	    "#if (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202000) || __cplusplus\n"
 	    "	#define " TSTR_FMT "_NODISCARD [[nodiscard]]\n"
 	    "	#define " TSTR_FMT "_MAYBE_UNUSED [[maybe_unused]]\n"
@@ -472,7 +481,21 @@ NODISCARD static tstr generate_variants_impl(StringBuilder* string_builder,
 	                       TSTR_FMT_ARGS(*file_name_MACRO_NAME));
 
 	// TODO
-	(void)taggedUnions;
+	for(size_t i = 0; i < TVEC_LENGTH(TaggedUnion, *taggedUnions); ++i) {
+		const TaggedUnion* taggedUnion = TVEC_GET_AT(TaggedUnion, taggedUnions, i);
+
+		tstr union_for_c_header = get_union_for_c_header(taggedUnion, file_name);
+
+		if(tstr_is_null(&union_for_c_header)) {
+			FREE_AT_END();
+			return TSTR_LIT("Invalid tagged union");
+		}
+
+		STRING_BUILDER_APPENDF(string_builder, FREE_AT_END(); return TSTR_LIT("OOM");
+		                       , TSTR_FMT "\n\n", TSTR_FMT_ARGS(union_for_c_header));
+
+		tstr_free(&union_for_c_header);
+	}
 
 	string_builder_append_single(string_builder, "#ifdef __cplusplus\n"
 	                                             "	" VARIANT_DECLARATION_MACRO_END "()\n"
