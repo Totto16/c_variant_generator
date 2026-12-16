@@ -304,12 +304,26 @@ NODISCARD static tstr get_union_for_c_header(const TaggedUnion* tagged_union,
 	                          "" TO_CSTR "\\\n"
 	                          "	)\n"
 	                          "\n",
-	                          //
 	                          TSTR_FMT_ARGS(*tagged_union_name_MACRO_NAME),
 	                          TSTR_FMT_ARGS(*tagged_union_name_snake_case),
-	                          FMT_AS_CSTR(*tagged_union_name_PascalCase)
+	                          FMT_AS_CSTR(*tagged_union_name_PascalCase));
 
-	);
+	if(res != TStrResultOk) {
+		FREE_AT_END();
+		return tstr_null();
+	}
+
+	auto i = generatePoisonPragma(poisonedNames, true);
+
+	res = tstr_fmt(
+	    &result,
+	    "//TODO: maybe use different identifier names for implementations, so that this doesn't "
+	    "trigger a poisoned identifier error: see \n"
+	    "// https://github.com/Totto16/trc/commit/07901470b42f00e415f15d9985b524d2a5aa3b00\n"
+	    "" TSTR_FMT "\n"
+	    "`\n",
+	    TSTR_FMT_ARGS(i));
+
 	if(res != TStrResultOk) {
 		FREE_AT_END();
 		return tstr_null();
