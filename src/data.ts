@@ -1,240 +1,257 @@
-import { fsAsyncExists } from "./utils.js";
-import { type TaggedUnion, CaseName, makeStructType, makeStructMember, makeSimpleType, type TaggedName, makeTaggedName, type TaggedMember, type TaggedUnionEnum, type StructMember, type TaggedTypeStruct, type StructOrder, type TaggedUnionRequirements, type CppFeatures } from "./base.js";
-import * as z from "zod";
-import fsAsync from "node:fs/promises"
+import { fsAsyncExists } from './utils.js';
+import {
+	type TaggedUnion,
+	CaseName,
+	makeStructType,
+	makeStructMember,
+	makeSimpleType,
+	type TaggedName,
+	makeTaggedName,
+	type TaggedMember,
+	type TaggedUnionEnum,
+	type StructMember,
+	type TaggedTypeStruct,
+	type StructOrder,
+	type TaggedUnionRequirements,
+	type CppFeatures,
+} from './base.js';
+import * as z from 'zod';
+import fsAsync from 'node:fs/promises';
 
+const ParsedNamePascalCaseZ = z
+	.string()
+	.nonempty()
+	.regex(/^[A-Z][a-zA-Z0-9]*$/);
 
+const ParsedNameFromPartsZ = z
+	.array(
+		z
+			.string()
+			.nonempty()
+			.regex(/^([A-Z0-9]*)|([a-z0-9]*)$/)
+	)
+	.min(2);
 
-const ParsedNamePascalCaseZ = z.string().nonempty().regex(/^[A-Z][a-zA-Z0-9]*$/)
-
-const ParsedNameFromPartsZ = z.array(z.string().nonempty().regex(/^([A-Z0-9]*)|([a-z0-9]*)$/)).min(2)
-
-const ParsedNameZ = z.xor([ParsedNamePascalCaseZ, ParsedNameFromPartsZ])
+const ParsedNameZ = z.xor([ParsedNamePascalCaseZ, ParsedNameFromPartsZ]);
 
 type ParsedName = z.infer<typeof ParsedNameZ>;
 
-const ParsedCTypeZ = z.string().nonempty()
+const ParsedCTypeZ = z.string().nonempty();
 
-const ParsedTaggedTypeStructMemberZ = z.object({
-    typeName: ParsedCTypeZ,
-    name: z.string().nonempty()
-}).strict()
+const ParsedTaggedTypeStructMemberZ = z
+	.object({
+		typeName: ParsedCTypeZ,
+		name: z.string().nonempty(),
+	})
+	.strict();
 
-type ParsedTaggedTypeStructMember = z.infer<typeof ParsedTaggedTypeStructMemberZ>
+type ParsedTaggedTypeStructMember = z.infer<typeof ParsedTaggedTypeStructMemberZ>;
 
+const ParsedTaggedTypeStructZ = z
+	.object({
+		struct: z
+			.object({
+				members: z.array(ParsedTaggedTypeStructMemberZ).min(1),
+			})
+			.strict(),
+	})
+	.strict();
 
-const ParsedTaggedTypeStructZ = z.object({
-    struct: z.object({
-        members: z.array(ParsedTaggedTypeStructMemberZ).min(1)
-    }).strict()
-}).strict()
+const ParsedTaggedTypeSimpleZ = z
+	.object({
+		name: z.string().nonempty(),
+	})
+	.strict();
 
+type ParsedTaggedTypeSimple = z.infer<typeof ParsedTaggedTypeSimpleZ>;
 
+const ParsedTaggedTypeZ = z.xor([ParsedTaggedTypeStructZ, ParsedTaggedTypeSimpleZ]);
 
-const ParsedTaggedTypeSimpleZ = z.object({
-    name: z.string().nonempty()
-}).strict()
+type ParsedTaggedType = z.infer<typeof ParsedTaggedTypeZ>;
 
-type ParsedTaggedTypeSimple = z.infer<typeof ParsedTaggedTypeSimpleZ>
+const ParsedTaggedMemberZ = z
+	.object({
+		name: ParsedNameZ,
+		type: z.xor([z.null(), ParsedTaggedTypeZ]),
+	})
+	.strict();
 
+type ParsedTaggedMember = z.infer<typeof ParsedTaggedMemberZ>;
 
-const ParsedTaggedTypeZ = z.xor([ParsedTaggedTypeStructZ, ParsedTaggedTypeSimpleZ])
+const ParsedCEnumTypeZ = z.xor([z.literal('bool'), z.literal('u8'), z.literal('u16'), z.literal('u32'), z.literal('u64')]);
 
-type ParsedTaggedType = z.infer<typeof ParsedTaggedTypeZ>
+const ParsedEnumZ = z
+	.object({
+		name: ParsedNameZ,
+		underlyingType: z.xor([ParsedCEnumTypeZ, z.literal('best_match'), z.null()]).optional(),
+	})
+	.strict();
 
-const ParsedTaggedMemberZ = z.object({
-    name: ParsedNameZ,
-    type: z.xor([z.null(), ParsedTaggedTypeZ])
-}).strict()
+type ParsedEnum = z.infer<typeof ParsedEnumZ>;
 
-type ParsedTaggedMember = z.infer<typeof ParsedTaggedMemberZ>
+const StructOrderZ = z.xor([z.literal('auto'), z.literal('tag_first'), z.literal('tag_second')]);
 
-const ParsedCEnumTypeZ = z.xor([z.literal("bool"), z.literal("u8"), z.literal("u16"), z.literal("u32"), z.literal("u64")])
+const StructOrderRequirementZ = z.xor([z.literal('best_size'), z.literal('aligned_access')]);
 
-const ParsedEnumZ = z.object({
-    name: ParsedNameZ,
-    underlyingType: z.xor([ParsedCEnumTypeZ, z.literal("best_match"), z.null()]).optional()
-}).strict()
+const ParsedTaggedUnionRequirementsZ = z
+	.object({
+		order: StructOrderRequirementZ.optional(),
+	})
+	.strict();
 
-type ParsedEnum = z.infer<typeof ParsedEnumZ>
+type ParsedTaggedUnionRequirements = z.infer<typeof ParsedTaggedUnionRequirementsZ>;
 
-const StructOrderZ = z.xor([z.literal("auto"), z.literal("tag_first"), z.literal("tag_second")])
+const ParsedCppFeaturesZ = z
+	.object({
+		tagAsErrorVariant: z.boolean().optional(),
+	})
+	.strict();
 
-const StructOrderRequirementZ = z.xor([z.literal("best_size"), z.literal("aligned_access")])
+type ParsedCppFeatures = z.infer<typeof ParsedCppFeaturesZ>;
 
-const ParsedTaggedUnionRequirementsZ = z.object(
-    {
-        order: StructOrderRequirementZ.optional()
-    }
-).strict()
+const ParsedOptionsZ = z
+	.object({
+		rawStruct: ParsedNameZ.optional(),
+		structOrder: StructOrderZ.optional(),
+		requirements: ParsedTaggedUnionRequirementsZ.optional(),
+		cppFeatures: ParsedCppFeaturesZ.optional(),
+	})
+	.strict();
 
-type ParsedTaggedUnionRequirements = z.infer<typeof ParsedTaggedUnionRequirementsZ>
-
-const ParsedCppFeaturesZ = z.object(
-    {
-        tagAsErrorVariant: z.boolean().optional()
-    }
-).strict()
-
-type ParsedCppFeatures = z.infer<typeof ParsedCppFeaturesZ>
-
-const ParsedOptionsZ = z.object({
-    rawStruct: ParsedNameZ.optional(),
-    structOrder: StructOrderZ.optional(),
-    requirements: ParsedTaggedUnionRequirementsZ.optional(),
-    cppFeatures: ParsedCppFeaturesZ.optional(),
-}).strict()
-
-const ParsedTaggedUnionZ = z.object({
-    name: ParsedNameZ,
-    member: z.array(ParsedTaggedMemberZ).min(2),
-    enum: ParsedEnumZ,
-    options: z.optional(ParsedOptionsZ).optional()
-}).strict();
+const ParsedTaggedUnionZ = z
+	.object({
+		name: ParsedNameZ,
+		member: z.array(ParsedTaggedMemberZ).min(2),
+		enum: ParsedEnumZ,
+		options: z.optional(ParsedOptionsZ).optional(),
+	})
+	.strict();
 
 type ParsedTaggedUnion = z.infer<typeof ParsedTaggedUnionZ>;
 
 function getTaggedNameFromRawName<T>(tag: T, rawName: ParsedName): TaggedName<T> {
-    const name = Array.isArray(rawName) ? CaseName.fromParts(rawName) : CaseName.fromPascalCase(rawName)
+	const name = Array.isArray(rawName) ? CaseName.fromParts(rawName) : CaseName.fromPascalCase(rawName);
 
-    return makeTaggedName(tag, name)
+	return makeTaggedName(tag, name);
 }
 
 function isSimpleParsedType(tpe: ParsedTaggedType): tpe is ParsedTaggedTypeSimple {
-    return (tpe as Partial<ParsedTaggedTypeSimple>).name !== undefined;
+	return (tpe as Partial<ParsedTaggedTypeSimple>).name !== undefined;
 }
 
 function convertParsedMember(member: ParsedTaggedMember): TaggedMember {
+	const name = getTaggedNameFromRawName<'member'>('member', member.name);
 
-    const name = getTaggedNameFromRawName<"member">("member", member.name);
+	if (member.type === null) {
+		return { name, type: null };
+	}
 
-    if (member.type === null) {
-        return { name, type: null }
-    }
+	if (isSimpleParsedType(member.type)) {
+		return { name, type: makeSimpleType(member.type.name) };
+	}
 
-    if (isSimpleParsedType(member.type)) {
-        return { name, type: makeSimpleType(member.type.name) };
-    }
+	const members: StructMember[] = member.type.struct.members.map((member: ParsedTaggedTypeStructMember): StructMember => {
+		return makeStructMember(member.typeName, member.name);
+	});
 
-    const members: StructMember[] = member.type.struct.members.map((member: ParsedTaggedTypeStructMember): StructMember => {
-        return makeStructMember(member.typeName, member.name)
-    });
+	const type: TaggedTypeStruct = makeStructType(members);
 
-    const type: TaggedTypeStruct = makeStructType(members)
-
-    return { name, type };
+	return { name, type };
 }
 
-function convertUnderlyingEnumType(underlyingType: ParsedEnum["underlyingType"]): TaggedUnionEnum["underlyingType"] {
-    if (underlyingType === null || underlyingType === undefined) {
-        return null;
-    }
+function convertUnderlyingEnumType(underlyingType: ParsedEnum['underlyingType']): TaggedUnionEnum['underlyingType'] {
+	if (underlyingType === null || underlyingType === undefined) {
+		return null;
+	}
 
-    return underlyingType
+	return underlyingType;
 }
 
 function convertParsedEnum(enm: ParsedEnum): TaggedUnionEnum {
+	const name = getTaggedNameFromRawName<'enum'>('enum', enm.name);
 
-    const name = getTaggedNameFromRawName<"enum">("enum", enm.name)
+	const underlyingType = convertUnderlyingEnumType(enm.underlyingType);
 
-    const underlyingType = convertUnderlyingEnumType(enm.underlyingType)
-
-    return { name, underlyingType }
-
+	return { name, underlyingType };
 }
 
 function convertRequirements(req: undefined | ParsedTaggedUnionRequirements): TaggedUnionRequirements | undefined {
+	if (req === undefined) {
+		return undefined;
+	}
 
-    if (req === undefined) {
-        return undefined;
-    }
+	if (req.order === undefined) {
+		return undefined;
+	}
 
-    if (req.order === undefined) {
-        return undefined;
-    }
-
-    return { order: req.order };
+	return { order: req.order };
 }
 
 function convertCppFeatures(features: ParsedCppFeatures | undefined): CppFeatures | undefined {
-    if (features === undefined) {
-        return undefined;
-    }
+	if (features === undefined) {
+		return undefined;
+	}
 
+	if (features.tagAsErrorVariant === undefined) {
+		return undefined;
+	}
 
-    if (features.tagAsErrorVariant === undefined) {
-        return undefined;
-    }
-
-    return { tagAsErrorVariant: features.tagAsErrorVariant };
+	return { tagAsErrorVariant: features.tagAsErrorVariant };
 }
 
-function convertParsedOptions(rawOptions: ParsedTaggedUnion["options"]): TaggedUnion["options"] {
+function convertParsedOptions(rawOptions: ParsedTaggedUnion['options']): TaggedUnion['options'] {
+	const rawStruct: TaggedName<'raw_struct'> | undefined = rawOptions?.rawStruct ? getTaggedNameFromRawName<'raw_struct'>('raw_struct', rawOptions.rawStruct) : undefined;
 
-    const rawStruct: TaggedName<"raw_struct"> | undefined = rawOptions?.rawStruct ? getTaggedNameFromRawName<"raw_struct">("raw_struct", rawOptions.rawStruct) : undefined
+	const structOrder: StructOrder | undefined = rawOptions?.structOrder;
 
-    const structOrder: StructOrder | undefined = rawOptions?.structOrder;
+	const requirements: TaggedUnionRequirements | undefined = convertRequirements(rawOptions?.requirements);
 
-    const requirements: TaggedUnionRequirements | undefined = convertRequirements(rawOptions?.requirements)
+	const cppFeatures: CppFeatures | undefined = convertCppFeatures(rawOptions?.cppFeatures);
 
-    const cppFeatures: CppFeatures | undefined = convertCppFeatures(rawOptions?.cppFeatures)
-
-
-    return { rawStruct, structOrder, requirements, cppFeatures }
-
+	return { rawStruct, structOrder, requirements, cppFeatures };
 }
 
 function convertParsedType(data: ParsedTaggedUnion[]): TaggedUnion[] {
+	return data.map((raw: ParsedTaggedUnion): TaggedUnion => {
+		const name: TaggedName<'union'> = getTaggedNameFromRawName<'union'>('union', raw.name);
 
-    return data.map((raw: ParsedTaggedUnion): TaggedUnion => {
+		const member: TaggedMember[] = raw.member.map(convertParsedMember);
 
-        const name: TaggedName<"union"> = getTaggedNameFromRawName<"union">("union", raw.name)
+		const enum_: TaggedUnionEnum = convertParsedEnum(raw.enum);
 
-        const member: TaggedMember[] = raw.member.map(convertParsedMember);
+		const options: TaggedUnion['options'] = convertParsedOptions(raw.options);
 
-        const enum_: TaggedUnionEnum = convertParsedEnum(raw.enum);
-
-        const options: TaggedUnion["options"] = convertParsedOptions(raw.options);
-
-        return { name, member, enum: enum_, options }
-
-    })
-
+		return { name, member, enum: enum_, options };
+	});
 }
 
-const ParsedTaggedUnionFullSchemaZ = z.array(ParsedTaggedUnionZ).min(1)
+const ParsedTaggedUnionFullSchemaZ = z.array(ParsedTaggedUnionZ).min(1);
 
 export async function getGlobalTaggedUnions(path: string): Promise<TaggedUnion[]> {
-    if (!(await fsAsyncExists(path))) {
-        throw new Error(`Input file: ${path} doesn't exist!`)
-    }
+	if (!(await fsAsyncExists(path))) {
+		throw new Error(`Input file: ${path} doesn't exist!`);
+	}
 
-    const content = (await fsAsync.readFile(path)).toString()
+	const content = (await fsAsync.readFile(path)).toString();
 
-    const unknownData: unknown = JSON.parse(content)
+	const unknownData: unknown = JSON.parse(content);
 
-    const parsedResult: ParsedTaggedUnion[] = await ParsedTaggedUnionFullSchemaZ.parseAsync(unknownData, {
-        reportInput: true,
-    })
+	const parsedResult: ParsedTaggedUnion[] = await ParsedTaggedUnionFullSchemaZ.parseAsync(unknownData, {
+		reportInput: true,
+	});
 
-    const result = convertParsedType(parsedResult)
+	const result = convertParsedType(parsedResult);
 
-    return result
+	return result;
 }
 
-
 export function outputVariantJsonSchema(): void {
+	const schema = z.toJSONSchema(ParsedTaggedUnionFullSchemaZ, {
+		unrepresentable: 'throw',
+		cycles: 'throw',
+		reused: 'ref',
+		target: 'draft-2020-12',
+	});
 
-    const schema = z.toJSONSchema(ParsedTaggedUnionFullSchemaZ, {
-        unrepresentable: "throw",
-        cycles: "throw",
-        reused: "ref",
-        target: "draft-2020-12"
-
-    })
-
-    console.log(JSON.stringify(schema))
-
-
-
+	console.log(JSON.stringify(schema));
 }
