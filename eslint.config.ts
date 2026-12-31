@@ -1,16 +1,39 @@
-import eslint from '@eslint/js'
-import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import tseslint from 'typescript-eslint'
+import eslint from '@eslint/js';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import tseslint from 'typescript-eslint';
 
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
+import js from '@eslint/js';
+import globals from 'globals';
+import { defineConfig } from 'eslint/config';
+import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended';
 
-export default [
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+export default defineConfig([
+	{
+		files: ['**/*.{js,mjs,cjs,ts,mts,cts}'],
+		plugins: { js },
+		extends: ['js/recommended'],
+		languageOptions: { globals: globals.node },
+	},
+	tseslint.configs.recommended,
+	tseslint.configs.recommendedTypeChecked,
+	tseslint.configs.strictTypeChecked,
+	tseslint.configs.stylisticTypeChecked,
+	eslintPluginPrettierRecommended,
 	{
 		plugins: {
 			tseslint: tseslint.plugin,
 			eslint: eslint,
+		},
+	},
+	{
+		languageOptions: {
+			parserOptions: {
+				project: ['./tsconfig.json'],
+			},
 		},
 	},
 	{
@@ -23,12 +46,8 @@ export default [
 		},
 	},
 	{
-		ignores: ['build/**', 'eslint.config.ts', 'subprojects'],
+		ignores: ['build/**', 'node_modules/', 'eslint.config.ts', 'subprojects'],
 	},
-	eslint.configs.recommended,
-	...tseslint.configs.strictTypeChecked,
-	...tseslint.configs.stylisticTypeChecked,
-	...tseslint.configs.recommendedTypeChecked,
 	{
 		languageOptions: {
 			parserOptions: {
@@ -80,4 +99,4 @@ export default [
 			},
 		},
 	},
-]
+]);

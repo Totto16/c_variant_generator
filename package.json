@@ -5,7 +5,9 @@
 	"main": "build/index.js",
 	"scripts": {
 		"build": "tsc",
-		"lint": "eslint --color ."
+		"lint": "eslint --color .",
+		"prettier": "prettier . --check",
+		"prettier:write": "prettier . --write"
 	},
 	"license": "MIT",
 	"devDependencies": {
@@ -13,7 +15,10 @@
 		"@tsconfig/strictest": "^2.0.9",
 		"@types/node": "^26.6.12",
 		"eslint": "^10.17.0",
+		"eslint-config-prettier": "^10.2.0",
+		"eslint-plugin-prettier": "^5.5.7",
 		"jiti": "^2.7.0",
+		"prettier": "^3.10.3",
 		"type-testing": "^0.2.0",
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.58.0"
