@@ -44,7 +44,7 @@ install_dependencies = custom_target(
         meson.current_source_dir(),
         'exec',
         pnpm,
-        'install',
+        'clean-install',
         '--loglevel',
         'error',
     ],
