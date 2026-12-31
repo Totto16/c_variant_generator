@@ -221,7 +221,7 @@ function generateStaticAsserts(taggedUnion: TaggedUnion, structOrder: StructOrde
     } else if (requirements.order === "best_size") {
         result += getStaticAssertForBestSize(taggedUnion, structOrder).join('\n	');
     } else {
-        throw new Error(`Unrecognized order requirement: ${requirements.order as string}`)
+        throw new Error(`Unrecognized order requirement: ${requirements.order as unknown as string}`)
     }
 
     return result;
@@ -342,7 +342,7 @@ function structOrderFor(what: Exclude<StructOrder, "auto">): StructOrderResolved
     } else if (what === "tag_second") {
         return { first: "data", second: "tag" }
     } else {
-        throw new Error(`Unknown struct order string: ${what as string}`)
+        throw new Error(`Unknown struct order string: ${what as unknown as string}`)
     }
 
 }
@@ -1153,7 +1153,7 @@ function getCppFeatures(taggedUnions: TaggedUnion[], fileName: CaseName): string
 
     for (const feature of features) {
         const haveFeature: TaggedUnion[] = taggedUnions.filter((t): boolean => {
-            return (t.options.cppFeatures?.[feature] ?? undefined) === true;
+            return (t.options.cppFeatures?.[feature]) === true;
         })
 
         switch (feature) {
